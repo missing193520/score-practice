@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-offline>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-title" content="試譜練習">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>試譜練習</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<main id="pair" class="page" hidden>
+  <h1>試譜練習</h1>
+  <form id="pair-form" class="pair">
+    <label for="code">輸入電腦上顯示的 6 位數配對碼</label>
+    <input id="code" inputmode="numeric" autocomplete="off" maxlength="6" pattern="[0-9]{6}" required>
+    <button class="primary">連線</button>
+    <p id="pair-error" class="error" role="alert"></p>
+  </form>
+</main>
+
+<main id="library" class="page" hidden>
+  <h1>試譜練習</h1>
+  <section id="import" hidden>
+    <form id="import-form">
+      <label for="url">貼上 YouTube 網址來採譜</label>
+      <div class="row">
+        <input id="url" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://www.youtube.com/watch?v=" required>
+        <label class="hidden" for="language">歌詞語言</label>
+        <select id="language">
+          <option value="en">英文歌詞</option>
+          <option value="zh">中文歌詞</option>
+          <option value="yue">粵語歌詞</option>
+          <option value="ja">日文歌詞</option>
+          <option value="other">其他語言</option>
+        </select>
+        <button class="primary">開始採譜</button>
+      </div>
+      <p class="hint">適合有人演唱、10 分鐘以內的歌。</p>
+      <p id="import-error" class="error" role="alert"></p>
+    </form>
+    <ul id="jobs" class="jobs" aria-label="採譜進度"></ul>
+  </section>
+  <section id="shelf" hidden>
+    <div id="shelf-home" hidden>
+      <h2>先加到主畫面</h2>
+      <ol>
+        <li>按 Safari 的分享按鈕。</li>
+        <li>選「加入主畫面」，再按「加入」。</li>
+        <li>保持連網，從主畫面的「試譜練習」圖示打開，等它顯示「離線已準備好」，再匯入歌曲。</li>
+      </ol>
+    </div>
+    <div id="shelf-tools">
+      <button id="shelf-add" class="primary">匯入歌曲檔</button>
+      <input id="shelf-file" type="file" accept=".json,application/json" multiple hidden>
+      <p id="shelf-done" role="status"></p>
+      <p id="shelf-error" class="error" role="alert"></p>
+    </div>
+    <p id="shelf-ready" class="hint" role="status"></p>
+  </section>
+  <ul id="songs" class="songs"></ul>
+  <section id="connect" class="connect" hidden>
+    <h2>在 iPad 上開啟</h2>
+    <div id="connect-body"></div>
+    <p class="quit"><button id="quit">關閉程式</button> <span>關閉後 iPad 也會連不到。</span></p>
+  </section>
+</main>
+
+<div id="reader" hidden>
+  <header>
+    <button id="back">返回</button>
+    <h1 id="title"></h1>
+    <button id="pack">存到平板</button>
+    <a id="pdf" target="_blank" rel="noopener">PDF</a>
+  </header>
+  <div id="tabs" role="tablist" aria-label="樂譜版本"></div>
+  <div id="scroll">
+    <p id="note"></p>
+    <div id="sheet">
+      <div id="loop-marks" aria-hidden="true"></div>
+      <div id="bar-mark" aria-hidden="true"></div>
+      <div id="playhead" aria-hidden="true"></div>
+      <div id="score"></div>
+    </div>
+    <p id="status" role="status"></p>
+  </div>
+  <div id="loop-panel" hidden>
+    <span>從小節</span>
+    <span class="step"><button data-loop="from" data-by="-1" aria-label="起點往前一小節">−</button><output id="loop-from"></output><button data-loop="from" data-by="1" aria-label="起點往後一小節">+</button></span>
+    <span>到</span>
+    <span class="step"><button data-loop="to" data-by="-1" aria-label="終點往前一小節">−</button><output id="loop-to"></output><button data-loop="to" data-by="1" aria-label="終點往後一小節">+</button></span>
+  </div>
+  <footer>
+    <button id="start">回開頭</button>
+    <button id="play" class="primary">播放</button>
+    <span class="speed">
+      <label for="speed">速度 <output id="speed-out"></output></label>
+      <input id="speed" type="range" min="40" max="120" step="5" value="100">
+    </span>
+    <button id="loop" aria-pressed="false">循環</button>
+    <button id="click" aria-pressed="false">節拍器</button>
+    <button id="count" aria-pressed="true">預備拍</button>
+    <span class="step"><button id="smaller" aria-label="縮小樂譜">小</button><button id="larger" aria-label="放大樂譜">大</button></span>
+  </footer>
+</div>
+
+<script src="osmd.min.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
