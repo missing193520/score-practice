@@ -455,7 +455,7 @@ function follow(force) {
 
 function refresh() {
   $("play").textContent = player.playing ? "暫停" : "播放";
-  $("speed-out").textContent = score ? `${Math.round(player.speed * 100)}%（每分鐘 ${Math.round(score.bpm * player.speed)} 拍）` : "";
+  $("speed-out").textContent = score ? `${Math.round(player.speed * 100)}%（每分鐘 ${Math.round(score.bpm / score.bars[0].pulse * player.speed)} 拍）` : "";
   $("loop").setAttribute("aria-pressed", !!player.loop);
   $("click").setAttribute("aria-pressed", player.click);
   $("count").setAttribute("aria-pressed", player.countIn);

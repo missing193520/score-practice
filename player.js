@@ -36,8 +36,16 @@ export function readScore(xmlText) {
       }
       longest = Math.max(longest, at);
     }
-    bars.push({ start, len: longest || beatsPerBar * 4 / beatType, pulse: 4 / beatType, count: beatsPerBar });
+    // 6/8, 9/8 and 12/8 are felt in groups of three.
+    const group = beatType === 8 && beatsPerBar > 3 && beatsPerBar % 3 === 0 ? 3 : 1;
+    bars.push({ start, len: longest || beatsPerBar * 4 / beatType, pulse: group * 4 / beatType, count: beatsPerBar / group });
     start += bars.at(-1).len;
+  }
+  const swing = doc.querySelector("sound > swing > first");
+  if (swing) { // the second of two eighths comes late
+    const late = Number(swing.textContent) / (Number(swing.textContent) + num(swing.parentElement, "second", 1));
+    const at = x => Math.abs(x % 1 - 0.5) < 0.01 ? Math.floor(x) + late : x;
+    for (const n of notes) { const end = at(n.beat + n.len); n.beat = at(n.beat); n.len = end - n.beat; }
   }
   notes.sort((a, b) => a.beat - b.beat);
   return { notes, bars, bpm, end: start };

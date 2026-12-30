@@ -1,5 +1,5 @@
 // Keeps the practice page itself on the device. Songs are not here; see shelf.js.
-const CACHE = "score-practice-7bc8bdae94";
+const CACHE = "score-practice-99c8834f45";
 const FILES = ["./", "app.js", "icon-180.png", "icon-512.png", "manifest.webmanifest", "osmd.min.js", "player.js", "shelf.js", "style.css"];
 
 self.addEventListener("install", e => e.waitUntil((async () => {
