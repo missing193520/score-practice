@@ -48,21 +48,120 @@ async function home() {
   player.pause();
   const list = await getSongs();
   if (!list) return;
+  if (!list.length) special = false;
   $("songs").replaceChildren(...list.map(s => {
-    const b = make("button");
-    b.append(make("strong", s.title), make("span", s.from), make("span", s.note));
-    b.onclick = () => { location.hash = s.id; };
-    const li = make("li"); li.append(b); return li;
+    const li = make("li");
+    li.append(!special ? openRow(s) : shelf ? editRow(s) : pickRow(s));
+    return li;
   }));
   show("library");
-  $("songs").hidden = !list.length;
+  $("songs").hidden = $("list-tools").hidden = !list.length;
+  showTools(list);
   if (shelf) return;
   showJobs();
   if (onComputer) connectInfo();
 }
 
+// ---------- the list: open a song, or (after the button above it) save several / tidy up ----------
+
+let special = false;
+let shownSongs = [];
+const picked = new Set();
+
+function openRow(s) {
+  const b = make("button");
+  b.className = "open";
+  b.append(make("strong", s.title), make("span", s.from), make("span", s.note));
+  b.onclick = () => { location.hash = s.id; };
+  return b;
+}
+
+function showTools(list) {
+  const picking = special && !shelf;
+  shownSongs = list;
+  $("list-mode").textContent = shelf ? (special ? "完成" : "整理歌單") : special ? "取消" : "存多首到平板";
+  $("list-mode").onclick = () => {
+    special = !special;
+    $("list-note").textContent = "";
+    picked.clear();
+    for (const s of list) picked.add(s.id);
+    home();
+  };
+  $("pick-all").hidden = $("pick-save").hidden = !picking;
+  if (!picking) return;
+  const chosen = list.filter(s => picked.has(s.id)), all = chosen.length === list.length;
+  $("pick-all").textContent = all ? "全部不選" : "全選";
+  $("pick-all").onclick = () => {
+    for (const s of list) if (all) picked.delete(s.id); else picked.add(s.id);
+    for (const box of $("songs").querySelectorAll("input")) box.checked = !all;
+    showTools(list);
+  };
+  $("pick-save").textContent = `存成一個檔案（${chosen.length} 首）`;
+  $("pick-save").disabled = !chosen.length;
+  $("pick-save").onclick = async () => {
+    $("pick-save").disabled = true;
+    try {
+      const songs = [];
+      for (const s of chosen) songs.push(await pack(s));
+      const d = new Date(), two = n => String(n).padStart(2, "0");
+      save({ format: "score-practice-song", version: 2, songs },
+        `試譜 ${songs.length} 首 ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`);
+      special = false;
+      $("list-note").textContent = `已存成一個檔案，共 ${songs.length} 首。把它傳到平板後，按「匯入歌曲檔」。`;
+      home();
+    } catch { $("list-note").textContent = NO_LINK; $("pick-save").disabled = false; }
+  };
+}
+
+function pickRow(s) {
+  const row = make("label"), box = make("input"), text = make("div");
+  row.className = "pick";
+  box.type = "checkbox"; box.checked = picked.has(s.id);
+  box.onchange = () => {
+    if (box.checked) picked.add(s.id); else picked.delete(s.id);
+    showTools(shownSongs);
+  };
+  text.append(make("strong", s.title), make("span", s.from));
+  row.append(box, text);
+  return row;
+}
+
+function editRow(s) {
+  const row = make("div"), text = make("div"), rename = make("button", "改名"), remove = make("button", "刪除");
+  row.className = "edit"; remove.className = "delete";
+  rename.ariaLabel = `改名：${s.title}`; remove.ariaLabel = `刪除：${s.title}`;
+  text.append(make("strong", s.title), make("span", s.from));
+  row.append(text, rename, remove);
+  const failed = () => { $("list-note").textContent = "平板無法儲存，請再試一次。"; };
+  remove.onclick = async () => {
+    if (!confirm(`要從平板刪除「${s.title}」嗎？練習設定也會刪除。之後可以用歌曲檔再匯入。`)) return;
+    try {
+      await shelf.remove(s.id);
+      try { localStorage.removeItem(`song:${s.id}`); } catch { /* private browsing */ }
+      $("list-note").textContent = `已刪除：${s.title}`;
+      home();
+    } catch { failed(); }
+  };
+  rename.onclick = () => {
+    const form = make("form"), name = make("input"), ok = make("button", "儲存"), no = make("button", "取消");
+    form.className = "edit"; ok.className = "primary"; no.type = "button";
+    name.value = s.title; name.maxLength = 100; name.ariaLabel = "歌名"; name.autocomplete = "off";
+    name.placeholder = "空白會改回原本的歌名";
+    form.append(name, ok, no);
+    form.onsubmit = async e => {
+      e.preventDefault();
+      try { await shelf.rename(s.id, name.value); $("list-note").textContent = ""; home(); } catch { failed(); }
+    };
+    no.onclick = () => { form.replaceWith(row); rename.focus(); };
+    row.replaceWith(form);
+    name.focus(); name.select();
+  };
+  return row;
+}
+
 function offline() {
   show("library");
+  $("list-tools").hidden = true;
   $("songs").replaceChildren(make("li", NO_LINK));
   $("songs").firstChild.style.padding = "20px";
 }
@@ -84,7 +183,8 @@ $("quit").onclick = async () => {
   if (busy && !confirm("還有歌曲沒有採完。關閉後會暫停，下次啟動再接著做。要關閉嗎？")) return;
   try { if (!(await fetch("/api/quit", { method: "POST" })).ok) return; } catch { /* already stopped */ }
   clearTimeout(jobTimer);
-  $("import").hidden = $("songs").hidden = true;
+  $("import").hidden = $("songs").hidden = $("list-tools").hidden = true;
+  $("list-note").textContent = "";
   $("connect").replaceChildren(make("p", "試譜練習已關閉，可以關掉這個網頁。要再使用時，請雙擊「啟動試譜練習」。"));
 };
 
@@ -211,6 +311,18 @@ document.addEventListener("visibilitychange", () => { keepScreenOn(); if (!docum
 
 // ---------- the score ----------
 
+// What each song was last practised with, kept on this device only.
+let settings = {};
+function recall(id) {
+  let s;
+  try { s = JSON.parse(localStorage.getItem(`song:${id}`)); } catch { /* private browsing, or damaged */ }
+  settings = s && typeof s === "object" ? s : {};
+}
+function remember(change) {
+  Object.assign(settings, change);
+  try { localStorage.setItem(`song:${song.id}`, JSON.stringify(settings)); } catch { /* private browsing */ }
+}
+
 async function openSong(id) {
   const list = await getSongs();
   if (!list) return;
@@ -222,15 +334,18 @@ async function openSong(id) {
   $("tabs").replaceChildren(...song.parts.map(p => {
     const b = make("button", p.name);
     b.role = "tab"; b.dataset.part = p.id;
-    b.onclick = () => openPart(p.id);
+    b.onclick = () => { remember({ part: p.id }); openPart(p.id); };
     return b;
   }));
   player.pause(); player.rest = 0; player.loop = null;
   loop = { from: 0, to: 3 };
-  await openPart(song.parts[0].id);
+  recall(song.id);
+  player.speed = settings.speed >= 0.4 && settings.speed <= 1.2 ? settings.speed : 1;
+  $("speed").value = Math.round(player.speed * 100);
+  await openPart((song.parts.find(p => p.id === settings.part) ?? song.parts[0]).id, true);
 }
 
-async function openPart(id) {
+async function openPart(id, first) {
   const mine = ++opening;
   const keep = player.beat, go = player.playing;
   player.pause();
@@ -246,6 +361,13 @@ async function openPart(id) {
     score = readScore(xml);
     player.setScore(score);
     player.rest = Math.min(keep, score.end);
+    const { from, to } = settings.loop ?? {}, bars = score.bars;
+    // A newer transcription may have fewer bars; then the old loop means nothing.
+    if (first && Number.isInteger(from) && Number.isInteger(to) && from >= 0 && from <= to && to < bars.length) {
+      loop = { from, to };
+      player.loop = { from: bars[from].start, to: bars[to].start + bars[to].len };
+      player.rest = player.loop.from;
+    }
     osmd ??= new opensheetmusicdisplay.OpenSheetMusicDisplay($("score"), {
       autoResize: false, drawTitle: false, drawSubtitle: false, drawComposer: false, drawPartNames: false, backend: "svg",
       autoGenerateMultipleRestMeasuresFromRestMeasures: false, // every bar needs its own place on the page
@@ -263,18 +385,26 @@ async function openPart(id) {
 
 // One file with every part, for the iPad's own copy to import.
 $("pack").onclick = async () => {
-  const s = song, files = {};
+  const s = song;
   try {
-    for (const p of s.parts) files[p.id] = await getXml(s.id, p.id);
-  } catch { $("status").textContent = NO_LINK; return; }
-  const data = { format: "score-practice-song", version: 1, files,
-    song: { id: s.id, title: s.title, from: s.from, note: s.note, parts: s.parts.map(p => ({ id: p.id, name: p.name })) } };
+    save({ format: "score-practice-song", version: 1, ...await pack(s) },
+      `試譜 ${s.title.replace(/[^\p{L}\p{N} ]+/gu, " ").replace(/ +/g, " ").trim().slice(0, 50)}`);
+  } catch { $("status").textContent = NO_LINK; }
+};
+
+async function pack(s) {
+  const files = {};
+  for (const p of s.parts) files[p.id] = await getXml(s.id, p.id);
+  return { files, song: { id: s.id, title: s.title, from: s.from, note: s.note, parts: s.parts.map(p => ({ id: p.id, name: p.name })) } };
+}
+
+function save(data, name) {
   const a = make("a");
   a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
-  a.download = `試譜 ${s.title.replace(/[^\p{L}\p{N} ]+/gu, " ").replace(/ +/g, " ").trim().slice(0, 50)}.json`;
+  a.download = `${name}.json`;
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-};
+}
 
 function draw() {
   osmd.zoom = zoom * (innerWidth < 600 ? 0.7 : 1);
@@ -352,17 +482,18 @@ function step() {
 const setLoop = () => {
   const a = score.bars[loop.from], b = score.bars[loop.to];
   player.change(() => { player.loop = { from: a.start, to: b.start + b.len }; });
+  remember({ loop: { ...loop } });
   refresh();
 };
 
 $("back").onclick = () => { location.hash = ""; };
 $("play").onclick = async () => { if (player.playing) player.pause(); else await player.play(); refresh(); };
 $("start").onclick = () => { player.seek(player.loop ? player.loop.from : 0); refresh(); follow(true); };
-$("speed").oninput = e => { player.change(() => { player.speed = e.target.value / 100; }); refresh(); };
+$("speed").oninput = e => { player.change(() => { player.speed = e.target.value / 100; }); remember({ speed: player.speed }); refresh(); };
 $("click").onclick = () => { player.change(() => { player.click = !player.click; }); refresh(); };
 $("count").onclick = () => { player.countIn = !player.countIn; refresh(); };
 $("loop").onclick = () => {
-  if (player.loop) { player.change(() => { player.loop = null; }); refresh(); return; }
+  if (player.loop) { player.change(() => { player.loop = null; }); remember({ loop: null }); refresh(); return; }
   loop.from = barAt(player.beat);
   loop.to = Math.min(loop.from + 3, score.bars.length - 1);
   setLoop();
